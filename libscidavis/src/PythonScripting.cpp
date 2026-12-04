@@ -225,6 +225,19 @@ PythonScripting::PythonScripting(ApplicationWindow *parent, bool batch)
         if (!Py_IsInitialized())
           return;
         EnsureGILState gstate;
+#if defined(_WIN32) && PY_VERSION_HEX >= 0x03080000
+        // Since Python 3.8, DLLs that extension modules depend on (eg numpy's
+        // BLAS libraries) are no longer searched for on PATH. Add the PATH
+        // entries explicitly so imports like numpy work from the embedded interpreter.
+        PyRun_SimpleString("import os\n"
+                           "for _p in os.environ.get('PATH', '').split(os.pathsep):\n"
+                           "    if _p and os.path.isdir(_p):\n"
+                           "        try:\n"
+                           "            os.add_dll_directory(_p)\n"
+                           "        except OSError:\n"
+                           "            pass\n"
+                           "del _p\n");
+#endif
 #if PY_MAJOR_VERSION < 3
 #ifdef SIP_STATIC_MODULE
         initsip();
@@ -233,18 +246,13 @@ PythonScripting::PythonScripting(ApplicationWindow *parent, bool batch)
 #endif
         initscidavis();
 #endif
-        mainmod = PyImport_AddModule("__main__");
       }
-    else
-      {
-        EnsureGILState gstate;
-        mainmod = PyImport_ImportModule("__main__");
-      }
+    EnsureGILState gstate;
+    mainmod = PyImport_AddModule("__main__");
     if (!mainmod) {
       PyErr_Print();
       return;
     }
-    EnsureGILState gstate;
     globals = PyModule_GetDict(mainmod);
     //Py_DECREF(mainmod);
 
